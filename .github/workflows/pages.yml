@@ -41,7 +41,12 @@ jobs:
           fi
 
       - name: Site contents, checksums and data provenance
-        run: python3 build/check_site.py site --repo
+        env:
+          APPROVED_VERSIONS: ${{ vars.APPROVED_VERSIONS }}
+        run: |
+          approvals="$APPROVED_VERSIONS"
+          if [ -z "$approvals" ]; then approvals='{}'; fi
+          python3 build/check_site.py site --repo --approved "$approvals"
 
       - name: Published versions are unchanged
         shell: bash

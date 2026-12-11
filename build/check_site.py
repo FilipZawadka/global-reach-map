@@ -4,7 +4,7 @@
     python3 build/check_site.py site
 
 Fails when:
-- ``site/`` holds anything other than ``index.html``, ``current.json``, version folders ``vX.Y/`` and
+- ``site/`` holds anything other than ``index.html``, ``404.html``, ``current.json``, version folders ``vX.Y/`` and
   ``_test/``;
 - (with ``--repo``) a map data file (``clusters.json``, ``*.pmtiles``) is tracked outside ``site/``;
 - ``_test/`` holds anything other than synthetic version folders;
@@ -17,6 +17,7 @@ Fails when:
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -90,7 +91,7 @@ def check_version(folder: Path, published: bool, errors: list[str]) -> None:
             errors.append(f"{folder}: meta.json says version {meta.get('version')!r}")
 
 
-def main(site: Path, repo: Path | None = None) -> int:
+def main(site: Path, repo: Path | None = None, approved: dict[str, str] | None = None) -> int:
     errors: list[str] = []
     if repo is not None:
         import subprocess
@@ -107,7 +108,7 @@ def main(site: Path, repo: Path | None = None) -> int:
             errors.append(f"{entry}: symbolic link")
         elif entry.name.startswith("."):
             errors.append(f"{entry}: hidden name (the Pages upload leaves it out)")
-        elif entry.name in ("index.html", "current.json") and entry.is_file():
+        elif entry.name in ("index.html", "404.html", "current.json") and entry.is_file():
             continue
         elif entry.name == "_test" and entry.is_dir():
             for sub in sorted(entry.iterdir()):
@@ -117,6 +118,13 @@ def main(site: Path, repo: Path | None = None) -> int:
                     errors.append(f"{sub}: not allowed in site/_test/")
         elif entry.is_dir() and VERSION.match(entry.name):
             check_version(entry, published=True, errors=errors)
+            if approved is not None:
+                manifest = entry / "SHA256SUMS"
+                expected = approved.get(entry.name)
+                if expected is None:
+                    errors.append(f"{entry}: no approval for this version")
+                elif manifest.is_file() and not manifest.is_symlink() and sha256(manifest) != expected:
+                    errors.append(f"{entry}: SHA256SUMS differs from the approved digest")
         else:
             errors.append(f"{entry}: not allowed in site/")
     if not (site / "index.html").is_file():
@@ -141,6 +149,31 @@ def main(site: Path, repo: Path | None = None) -> int:
     return 1 if errors else 0
 
 
+def parse_approvals(raw: str) -> dict[str, str]:
+    def unique_keys(pairs):
+        values = dict(pairs)
+        if len(values) != len(pairs):
+            raise ValueError("duplicate key in approval list")
+        return values
+
+    approved = json.loads(raw, object_pairs_hook=unique_keys)
+    if not isinstance(approved, dict) or any(
+        not VERSION.fullmatch(version) or not isinstance(digest, str)
+        or not re.fullmatch(r"[a-f0-9]{64}", digest)
+        for version, digest in approved.items()
+    ):
+        raise ValueError("expected a JSON object mapping version names to lowercase SHA-256 digests")
+    return approved
+
+
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--repo"]
-    sys.exit(main(Path(args[0] if args else "site"), Path(".") if "--repo" in sys.argv else None))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("site", type=Path, nargs="?", default=Path("site"))
+    parser.add_argument("--repo", action="store_true")
+    parser.add_argument("--approved", metavar="JSON", help="require an approved manifest digest for every release")
+    args = parser.parse_args()
+    try:
+        approved = parse_approvals(args.approved) if args.approved is not None else None
+    except ValueError as exc:
+        parser.error(f"invalid approval list ({exc})")
+    sys.exit(main(args.site, Path(".") if args.repo else None, approved))

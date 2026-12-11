@@ -60,11 +60,26 @@ build, which is never written into `site/`. The only test data in `site/` is `si
 `build/make_synthetic_release.py`: 400 made-up rectangles in the open sea, used to check the hosting
 before real data is published.
 
-Before pushing, run the same check as the workflow, because a public push cannot be taken back:
+Before pushing a production version, have the release owner approve the exact manifest.
+The repository variable `APPROVED_VERSIONS` is a JSON object mapping version names to
+the SHA-256 digests of their `SHA256SUMS` files. Keep previous entries so that archived
+versions can continue to deploy.
 
 ```bash
-python3 build/check_site.py site --repo
+python3 build/approve.py site/v1.0 --existing '{}'
 ```
+
+Pass the current variable value as `--existing` when adding later versions. The script validates
+the version and prints a command for the release owner to run. Check the exact site against the
+resulting variable before pushing.
+
+```bash
+approvals=$(gh variable get APPROVED_VERSIONS --repo FilipZawadka/global-reach-map)
+python3 build/check_site.py site --repo --approved "$approvals"
+```
+
+GitHub Actions uses the same approval check before tagging and deployment. The placeholder and
+synthetic test map deploy with an empty approval list.
 
 `python -m http.server` cannot preview the site, because the outline tiles are read in byte ranges;
 `build/serve.py` supports them, as does GitHub Pages.
