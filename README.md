@@ -11,14 +11,12 @@ affect it.
 
 ## What the map shows
 
-Every building cluster of a dataset release, as a dot at a point inside one of its buildings, coloured
-by the final model's farm or poultry probability, by its decisions at the paper's thresholds, or by
-the cluster's label. From zoom 10 the buildings' outlines are drawn. A click shows every column of the
-release for that cluster. The page address keeps the view and the selected cluster, for example
-`…/_test/v0.0/#map=15/-2.5/-0.8&cluster=ZZZ_cluster_7` (a cluster of the synthetic test map).
+One point per building cluster that meets the Farm threshold recorded in the release.
+For each point, colour indicates the highest scoring farm class: poultry, pigs or cattle.
+Type is chosen using the original scores before any rounding. The viewer shows a legend,
+allows pan and zoom, and saves the map view in the URL hash.
 
-The map shows the release as it is: the release's `is_farm` and `is_poultry` decisions are not
-recomputed, and clusters without a prediction stay without one.
+Map data contains only longitude, latitude and predicted type for qualifying points.
 
 ## Addresses stay the same
 
@@ -35,9 +33,8 @@ recomputed, and clusters without a prediction stay without one.
 
 ## Building a version
 
-Requirements: Python 3.10+ with pandas, pyarrow, shapely and PyYAML, and
-[tippecanoe](https://github.com/felt/tippecanoe) 2.x (`tippecanoe` and `tippecanoe-decode` on the path
-or given with `--tippecanoe`).
+Requirements: Python 3.10+ with pandas and PyYAML. The synthetic release generator also uses
+PyArrow and Shapely.
 
 ```bash
 # the release folder as written by `python -m clusters.release build` in animal-farm-mapping
@@ -47,13 +44,10 @@ python build/serve.py site          # preview on http://127.0.0.1:8791/
 
 The build:
 
-1. checks the release files against the checksums and row counts in `release_record.yaml`;
-2. writes `data/clusters.json` (every cluster's point and columns, about 3 MB when compressed);
-3. writes `data/outlines.pmtiles` (the cluster polygons as vector tiles, zoom 10 to 13) and checks with
-   `tippecanoe-decode` that every cluster is in the tiles at every zoom;
-4. writes `meta.json` (release record, column descriptions, label sources, licence and attribution,
-   counts, country names) and `SHA256SUMS`;
-5. copies the viewer (`web/`) into the version folder.
+1. checks the release files against the hashes and expected CSV shape in `release_record.yaml`;
+2. checks the saved Farm decisions against the exact release threshold;
+3. exports coordinates and type for the matching rows to `data/clusters.json`;
+4. copies the viewer and writes `meta.json`, data credits and `SHA256SUMS`.
 
 A release built under a test licence decision is refused, except with `--practice` for a local test
 build, which is never written into `site/`. The only test data in `site/` is `site/_test/`, made by
@@ -78,11 +72,10 @@ approvals=$(gh variable get APPROVED_VERSIONS --repo FilipZawadka/global-reach-m
 python3 build/check_site.py site --repo --approved "$approvals"
 ```
 
-GitHub Actions uses the same approval check before tagging and deployment. The placeholder and
-synthetic test map deploy with an empty approval list.
+GitHub Actions uses the same approval check before tagging and deployment. The synthetic demo deploys with an empty approval list and opens directly from the homepage
+while the initial production release is pending.
 
-`python -m http.server` cannot preview the site, because the outline tiles are read in byte ranges;
-`build/serve.py` supports them, as does GitHub Pages.
+The point map also works with a plain local HTTP server.
 
 ## Layout
 
@@ -90,23 +83,18 @@ synthetic test map deploy with an empty approval list.
 build/build_site.py               release folder -> site/<version>/
 build/make_synthetic_release.py   made-up release for testing the hosting
 build/serve.py                    local preview with HTTP Range support
-build/country_names.csv           country names for ISO 3166-1 alpha-3 codes
 web/                              the viewer (index.html, app.js, style.css, vendor/)
 site/                             what GitHub Pages publishes
 .github/workflows/pages.yml       checks and publishes site/
 ```
 
-## Background maps
+## Basemap
 
-- Map: [OpenFreeMap](https://openfreemap.org) (no key; © OpenMapTiles, data © OpenStreetMap
-  contributors). If it cannot be reached, the clusters are shown without it.
-- Satellite: [Sentinel-2 cloudless 2023](https://cloudless.eox.at) by EOX IT Services GmbH (contains
-  modified Copernicus Sentinel data 2023), CC BY-NC-SA 4.0, for non-commercial use with attribution.
-- The details of a cluster link to Google Maps' satellite view and to OpenStreetMap.
+[OpenFreeMap](https://openfreemap.org) provides the street basemap (© OpenMapTiles, data
+© OpenStreetMap contributors). The browser can still render the points if the basemap is unavailable.
 
 ## Licences
 
 - Code in this repository: Apache License 2.0 (`LICENSE`).
 - Vendored libraries: MapLibre GL JS and PMTiles, BSD-3-Clause (`web/vendor/README.md`).
-- The data in each version folder: the dataset's licence, shown in the map's About panel and in the
-  release's README (Open Database License 1.0 for the planned v1.0).
+- Point data in each version folder: the release's licence and attribution are in `data/README.txt`.

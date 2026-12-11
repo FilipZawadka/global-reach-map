@@ -27,8 +27,8 @@ from pathlib import Path
 
 VERSION = re.compile(r"^v\d+(\.\d+)*$")
 REQUIRED = ("index.html", "app.js", "style.css", "meta.json", "SHA256SUMS", "data/clusters.json",
-            "data/outlines.pmtiles", "data/README.txt", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css",
-            "vendor/pmtiles.js", "vendor/LICENSE.maplibre-gl.txt", "vendor/LICENSE.pmtiles.txt")
+            "data/README.txt", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css", "vendor/LICENSE.maplibre-gl.txt")
+LEGACY_FILES = ("data/outlines.pmtiles", "vendor/pmtiles.js", "vendor/LICENSE.pmtiles.txt")
 
 
 def sha256(path: Path) -> str:
@@ -57,7 +57,27 @@ def inventory(folder: Path, errors: list[str]) -> set[str]:
 
 def check_version(folder: Path, published: bool, errors: list[str]) -> None:
     files = inventory(folder, errors)
-    for need in REQUIRED:
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8")) if "meta.json" in files else {}
+    simplified = meta.get("format") == "global-reach-farms/1"
+    required = REQUIRED if simplified else REQUIRED + LEGACY_FILES
+    if simplified:
+        for extra in sorted(files - set(required)):
+            errors.append(f"{folder}/{extra}: unexpected file in a point-only map")
+        if "data/clusters.json" in files:
+            payload = json.loads((folder / "data/clusters.json").read_text(encoding="utf-8"))
+            points = payload.get("points") if isinstance(payload, dict) else None
+            if (not isinstance(points, list) or set(payload) != {"format", "points"}
+                    or payload["format"] != meta["format"] or len(points) != meta.get("count")):
+                errors.append(f"{folder}/data/clusters.json: invalid point payload")
+            else:
+                for point in points:
+                    if (not isinstance(point, list) or len(point) != 3
+                            or type(point[0]) not in (int, float) or not -180 <= point[0] <= 180
+                            or type(point[1]) not in (int, float) or not -90 <= point[1] <= 90
+                            or point[2] not in ("poultry", "pigs", "cattle")):
+                        errors.append(f"{folder}/data/clusters.json: a row is not a coordinate and farm type")
+                        break
+    for need in required:
         if need not in files:
             errors.append(f"{folder}: {need} is missing")
     if "SHA256SUMS" not in files:
@@ -80,7 +100,6 @@ def check_version(folder: Path, published: bool, errors: list[str]) -> None:
         if sha256(folder / rel) != listed[rel]:
             errors.append(f"{folder}/{rel}: checksum differs from SHA256SUMS")
     if "meta.json" in files:
-        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         flags = (meta.get("practice"), meta.get("synthetic"), (meta.get("release") or {}).get("test_licence_decision"))
         if published and not all(f is False for f in flags):
             errors.append(f"{folder}: a published version must come from a final release "
