@@ -2,7 +2,7 @@
  "version": "v0.0",
  "practice": true,
  "synthetic": true,
- "built": "2026-12-11T18:38:58Z",
+ "built": "2026-12-11T18:54:42Z",
  "release": {
   "name": "synthetic-test",
   "built": "2026-12-11T18:31:09Z",
@@ -19,7 +19,8 @@
     "sha256": "249329962236fb3f4ff204b5cb583b0f77f03704ae690b26c1c563f1fc1f08bc",
     "rows": 400
    }
-  }
+  },
+  "readme_sha256": "aea87ea11b0d5cbb200e28615830a77b3a642d0b894ee0b2d1c641e402e4769f"
  },
  "thresholds": {
   "farm": 0.216,
@@ -194,7 +195,7 @@
  ],
  "limitations": "- None of this is real.",
  "splits_text": "",
- "sources_text": "<!-- generated:sources -->\n| Source | Clusters | Attribution |\n|---|---|---|\n| Synthetic | 89 | None: made up. |\n<!-- /generated:sources -->",
+ "sources_text": "",
  "licence_line": "Licence: synthetic test data, no rights claimed.",
  "attribution": "Nothing to attribute.",
  "counts": {
@@ -226,7 +227,8 @@
   }
  ],
  "links": {
-  "code": "https://github.com/FilipZawadka/animal-farm-mapping",
+  "code": null,
+  "map_code": "https://github.com/FilipZawadka/global-reach-map",
   "paper": null,
   "dataset": null
  },

@@ -8,6 +8,8 @@ Fails when:
   ``_test/``;
 - (with ``--repo``) a map data file (``clusters.json``, ``*.pmtiles``) is tracked outside ``site/``;
 - ``_test/`` holds anything other than synthetic version folders;
+- a file or folder name starts with a dot (the Pages upload leaves those out);
+- ``current.json`` is not a JSON object naming an existing published version as ``latest``;
 - a version folder lacks a required file or ``SHA256SUMS``, contains a symbolic link, has a file that
   ``SHA256SUMS`` does not list (or the reverse), or a file whose checksum differs;
 - a published version (``site/vX.Y/``) was built from a practice, synthetic or test-licence release, or
@@ -25,7 +27,7 @@ from pathlib import Path
 VERSION = re.compile(r"^v\d+(\.\d+)*$")
 REQUIRED = ("index.html", "app.js", "style.css", "meta.json", "SHA256SUMS", "data/clusters.json",
             "data/outlines.pmtiles", "data/README.txt", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css",
-            "vendor/pmtiles.js")
+            "vendor/pmtiles.js", "vendor/LICENSE.maplibre-gl.txt", "vendor/LICENSE.pmtiles.txt")
 
 
 def sha256(path: Path) -> str:
@@ -43,6 +45,8 @@ def inventory(folder: Path, errors: list[str]) -> set[str]:
             p = Path(root) / name
             if p.is_symlink():
                 errors.append(f"{p}: symbolic link")
+            if name.startswith("."):
+                errors.append(f"{p}: hidden name (the Pages upload leaves it out)")
         for name in names:
             p = Path(root) / name
             if p.is_file() and not p.is_symlink():
@@ -63,6 +67,8 @@ def check_version(folder: Path, published: bool, errors: list[str]) -> None:
         if not m or m.group(2).startswith("/") or ".." in m.group(2).split("/"):
             errors.append(f"{folder}/SHA256SUMS: bad line {line!r}")
             continue
+        if m.group(2) in listed:
+            errors.append(f"{folder}/SHA256SUMS: {m.group(2)} listed twice")
         listed[m.group(2)] = m.group(1)
     on_disk = files - {"SHA256SUMS"}
     for extra in sorted(on_disk - set(listed)):
@@ -75,7 +81,7 @@ def check_version(folder: Path, published: bool, errors: list[str]) -> None:
     if "meta.json" in files:
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         flags = (meta.get("practice"), meta.get("synthetic"), (meta.get("release") or {}).get("test_licence_decision"))
-        if published and flags != (False, False, False):
+        if published and not all(f is False for f in flags):
             errors.append(f"{folder}: a published version must come from a final release "
                           f"(practice, synthetic, test licence = {flags})")
         if not published and meta.get("synthetic") is not True:
@@ -99,6 +105,8 @@ def main(site: Path, repo: Path | None = None) -> int:
     for entry in sorted(site.iterdir()):
         if entry.is_symlink():
             errors.append(f"{entry}: symbolic link")
+        elif entry.name.startswith("."):
+            errors.append(f"{entry}: hidden name (the Pages upload leaves it out)")
         elif entry.name in ("index.html", "current.json") and entry.is_file():
             continue
         elif entry.name == "_test" and entry.is_dir():
@@ -113,6 +121,18 @@ def main(site: Path, repo: Path | None = None) -> int:
             errors.append(f"{entry}: not allowed in site/")
     if not (site / "index.html").is_file():
         errors.append(f"{site}/index.html is missing")
+    current = site / "current.json"
+    if current.is_file() and not current.is_symlink():
+        try:
+            cur = json.loads(current.read_text(encoding="utf-8"))
+        except ValueError as e:
+            cur = None
+            errors.append(f"{current}: not valid JSON ({e})")
+        if cur is not None:
+            latest = cur.get("latest") if isinstance(cur, dict) else None
+            if not isinstance(cur, dict) or not isinstance(latest, str) or not VERSION.match(latest) \
+                    or not (site / latest).is_dir():
+                errors.append(f"{current}: 'latest' must name a published version folder of site/")
     for e in errors:
         print(f"error: {e}", file=sys.stderr)
     versions = sorted(p.name for p in site.iterdir() if p.is_dir() and VERSION.match(p.name))

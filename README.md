@@ -15,7 +15,7 @@ Every building cluster of a dataset release, as a dot at a point inside one of i
 by the final model's farm or poultry probability, by its decisions at the paper's thresholds, or by
 the cluster's label. From zoom 10 the buildings' outlines are drawn. A click shows every column of the
 release for that cluster. The page address keeps the view and the selected cluster, for example
-`…/v1.0/#map=15/-2.5/-0.8&cluster=ZZZ_cluster_7` (a synthetic test cluster).
+`…/_test/v0.0/#map=15/-2.5/-0.8&cluster=ZZZ_cluster_7` (a cluster of the synthetic test map).
 
 The map shows the release as it is: the release's `is_farm` and `is_poultry` decisions are not
 recomputed, and clusters without a prediction stay without one.
@@ -23,7 +23,9 @@ recomputed, and clusters without a prediction stay without one.
 ## Addresses stay the same
 
 - Each release has its own folder, `site/v1.0/`, `site/v1.1/`, … Once published, a folder is never
-  changed (the Pages workflow refuses such a push); a correction is a new version.
+  changed: the Pages workflow tags it `site-vX.Y` before deploying it, refuses any later push in which
+  the folder differs from its tag, and a repository ruleset keeps those tags from being moved or deleted.
+  A correction is a new version.
 - `site/index.html` forwards to the newest version and keeps the `#…` part of the link, so a link to
   the root keeps working and a link to a version keeps showing that version.
 - The address is a subdomain of `animalfarmingatlas.org`, not a `github.io` address, so the site can
@@ -57,6 +59,12 @@ A release built under a test licence decision is refused, except with `--practic
 build, which is never written into `site/`. The only test data in `site/` is `site/_test/`, made by
 `build/make_synthetic_release.py`: 400 made-up rectangles in the open sea, used to check the hosting
 before real data is published.
+
+Before pushing, run the same check as the workflow, because a public push cannot be taken back:
+
+```bash
+python3 build/check_site.py site --repo
+```
 
 `python -m http.server` cannot preview the site, because the outline tiles are read in byte ranges;
 `build/serve.py` supports them, as does GitHub Pages.

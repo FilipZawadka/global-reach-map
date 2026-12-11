@@ -57,6 +57,7 @@ REPO = Path(__file__).resolve().parents[1]
 WEB = REPO / "web"
 SITE = REPO / "site"
 SITE_TEST = SITE / "_test"
+MAP_CODE_URL = "https://github.com/FilipZawadka/global-reach-map"
 COUNTRY_NAMES = REPO / "build" / "country_names.csv"
 
 FORMAT = "global-reach-points/2"
@@ -151,7 +152,10 @@ def is_test_release(record: dict) -> bool:
 
 
 def is_synthetic(record: dict) -> bool:
-    return record.get("synthetic") is True
+    value = record.get("synthetic", False)
+    if not isinstance(value, bool):
+        raise BuildError(f"synthetic must be true or false when present, not {value!r}")
+    return value
 
 
 def thresholds(record: dict) -> dict:
@@ -310,9 +314,8 @@ def write_outlines(parquet_path: Path, ids: pd.Series, points: dict, dest: Path,
                "--no-feature-limit", "--no-tile-size-limit",
                *[f"--attribute-type={k}:int" for k in ("i", *props)],
                "-P", "outlines.geojsonl"]
-        env = dict(os.environ, PATH=str(Path(tippecanoe).resolve().parent) + os.pathsep + os.environ.get("PATH", ""))
         t0 = time.time()
-        subprocess.run(cmd, check=True, cwd=tmp, env=env)
+        subprocess.run(cmd, check=True, cwd=tmp, executable=str(Path(tippecanoe).resolve()))
         seconds = round(time.time() - t0, 1)
         shutil.move(str(Path(tmp) / "outlines.pmtiles"), dest)
     expected = set(range(len(ids)))
@@ -335,10 +338,12 @@ def tippecanoe_version(tippecanoe: str) -> str:
 def outline_ids_at_zoom(path: Path, z: int, tippecanoe: str) -> set[int]:
     decode = str(Path(tippecanoe).with_name("tippecanoe-decode"))
     seen: set[int] = set()
-    pat = re.compile(rb'"i": ?(\d+)')
+    pat = re.compile(rb'"i": ?([^,}\s]+)')
     with subprocess.Popen([decode, "-Z", str(z), "-z", str(z), str(path)], stdout=subprocess.PIPE) as p:
         for line in p.stdout:
             for m in pat.finditer(line):
+                if not re.fullmatch(rb"0|[1-9]\d*", m.group(1)):
+                    raise BuildError(f"outlines.pmtiles at zoom {z}: property i = {m.group(1)!r} is not a row number")
                 seen.add(int(m.group(1)))
         if p.wait() != 0:
             raise BuildError(f"tippecanoe-decode failed at zoom {z}")
@@ -369,6 +374,7 @@ def country_names() -> dict[str, str]:
 
 def build_meta(record: dict, readme: str, df: pd.DataFrame, points: dict, version: str, practice: bool,
                code_url: str, paper_url: str | None, paper_title: str | None) -> dict:
+    readme_sha256 = hashlib.sha256(readme.encode("utf-8")).hexdigest()
     names = country_names() | (record.get("country_names") or {})
     lon = pd.to_numeric(df["longitude"]); lat = pd.to_numeric(df["latitude"])
     countries = []
@@ -407,7 +413,8 @@ def build_meta(record: dict, readme: str, df: pd.DataFrame, points: dict, versio
         "release": {"name": record["name"], "built": record["built"], "code_revision": record.get("code_revision"),
                     "doi": record.get("doi"), "licence": record.get("licence"),
                     "test_licence_decision": is_test_release(record),
-                    "files": {k: {"sha256": v["sha256"], "rows": v["rows"]} for k, v in record["files"].items()}},
+                    "files": {k: {"sha256": v["sha256"], "rows": v.get("rows")} for k, v in record["files"].items()},
+                    "readme_sha256": readme_sha256},
         "thresholds": thresholds(record),
         "model": {"configuration": settings.get("configuration"), "run": settings.get("run")},
         "title": title,
@@ -421,12 +428,13 @@ def build_meta(record: dict, readme: str, df: pd.DataFrame, points: dict, versio
         "label_groups": LABEL_GROUPS,
         "limitations": section(readme, "Known limitations"),
         "splits_text": section(readme, "Countries, splits and evaluation datasets"),
-        "sources_text": section(readme, "Label sources"),
+        "sources_text": re.sub(r"<!-- generated:sources -->.*?<!-- /generated:sources -->", "",
+                               section(readme, "Label sources"), flags=re.S).strip(),
         "licence_line": licence_line.strip(),
         "attribution": attribution.strip(),
         "counts": counts,
         "countries": countries,
-        "links": {"code": code_url, "paper": paper_url,
+        "links": {"code": code_url, "map_code": MAP_CODE_URL, "paper": paper_url,
                   "dataset": f"https://doi.org/{record['doi']}" if record.get("doi") else None},
     }
 
@@ -515,7 +523,8 @@ def main(argv=None) -> int:
     ap.add_argument("--replace", action="store_true",
                     help="replace an existing version folder (practice builds outside site/, and site/_test/)")
     ap.add_argument("--tippecanoe", default=shutil.which("tippecanoe") or "tippecanoe")
-    ap.add_argument("--code-url", default="https://github.com/FilipZawadka/animal-farm-mapping")
+    ap.add_argument("--code-url", default=None,
+                    help="the pipeline's public code repository (left out of the map when not given)")
     ap.add_argument("--paper-url", default=None)
     ap.add_argument("--paper-title", default="The global reach of industrial food animal production")
     a = ap.parse_args(argv)
@@ -530,6 +539,15 @@ def main(argv=None) -> int:
     if not is_synthetic(record) and not test and not record.get("doi"):
         raise BuildError("a published version needs the release's DOI")
     vdir = check_destination(a, record, test)
+    current = a.out / "current.json"
+    cur = {}
+    if a.latest and current.exists():
+        try:
+            cur = json.loads(current.read_text(encoding="utf-8"))
+        except ValueError as e:
+            raise BuildError(f"{current} is not valid JSON: {e}")
+        if not isinstance(cur, dict):
+            raise BuildError(f"{current} must hold a JSON object")
     a.out.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=f".{a.version}.building-", dir=a.out))
     try:
@@ -569,19 +587,26 @@ def main(argv=None) -> int:
         (stage / "SHA256SUMS").write_text("".join(f"{sha256(p)}  {p.relative_to(stage).as_posix()}\n" for p in files))
         for p in [stage, *stage.rglob("*")]:
             os.chmod(p, 0o755 if p.is_dir() else 0o644)
-        if vdir.exists():                       # allowed only for practice builds and site/_test/ (see above)
+        replace_ok = a.replace and (not inside(a.out, SITE) or is_synthetic(record))
+        if vdir.exists():
+            if not replace_ok:
+                raise BuildError(f"{vdir} appeared during the build: not replaced")
             shutil.rmtree(vdir)
-        stage.rename(vdir)
+        try:
+            stage.rename(vdir)
+        except OSError as e:
+            raise BuildError(f"{vdir} could not be installed (another build wrote it?): {e}")
     finally:
         if stage.exists():
             shutil.rmtree(stage)
-    if a.latest:
-        (a.out / "index.html").write_text(
-            ROOT_INDEX.format(title=html.escape(meta["short_title"]), version=a.version), encoding="utf-8")
-        current = a.out / "current.json"
-        cur = json.loads(current.read_text(encoding="utf-8")) if current.exists() else {}
+    if a.latest:                                # each file written whole, then renamed into place
         cur.update({"latest": a.version, "updated": meta["built"]})
-        current.write_text(json.dumps(cur, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        for path, text in ((a.out / "index.html", ROOT_INDEX.format(title=html.escape(meta["short_title"]), version=a.version)),
+                           (current, json.dumps(cur, ensure_ascii=False, indent=1) + "\n")):
+            tmp = path.with_name(f".{path.name}.new")
+            tmp.write_text(text, encoding="utf-8")
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, path)
     print(f"done: {vdir} ({sum(p.stat().st_size for p in vdir.rglob('*') if p.is_file()) / 1e6:.1f} MB, "
           f"{time.time() - t0:.0f} s)")
     return 0

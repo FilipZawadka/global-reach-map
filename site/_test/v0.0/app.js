@@ -11,9 +11,9 @@
   const INITIAL_HASH = location.hash;   // read before MapLibre writes its own map= into the address
   const OFM_STYLE = "https://tiles.openfreemap.org/styles/positron";
   const EOX_TILES = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg";
-  // EOX's prescribed attribution, verbatim, plus the licence link.
+  // EOX's prescribed attribution for the 2023 mosaic, with its two links (cloudless.eox.at/license-non-commercial), plus the licence link.
   const EOX_ATTR = 'EOxCloudless <a href="https://cloudless.eox.at" target="_blank" rel="noopener">https://cloudless.eox.at</a> ' +
-    "by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2023), " +
+    'by <a href="https://eox.at" target="_blank" rel="noopener">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2023), ' +
     '<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>';
   const ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
   const NO_PRED = "#9aa3ad";
@@ -48,6 +48,7 @@
 
   // Only http(s) links are ever written into the page.
   function safeUrl(u) {
+    if (typeof u !== "string" || !u.trim()) return null;
     try { const x = new URL(u, location.href); return x.protocol === "https:" || x.protocol === "http:" ? x.href : null; }
     catch (e) { return null; }
   }
@@ -132,6 +133,12 @@
     say("");
   }
 
+  function versionCmp(a, b) {
+    const x = a.slice(1).split(".").map(Number), y = b.slice(1).split(".").map(Number);
+    for (let k = 0; k < Math.max(x.length, y.length); k++) { const d = (x[k] || 0) - (y[k] || 0); if (d) return d; }
+    return 0;
+  }
+
   // The site root's current.json (optional) names the newest map version and may carry a short notice,
   // so that a frozen version can point to a newer one or to the published paper.
   async function showCurrent(meta) {
@@ -141,7 +148,8 @@
       const cur = await r.json();
       const parts = [];
       if (cur.latest && cur.latest !== meta.version && /^v\d+(\.\d+)*$/.test(cur.latest)) {
-        parts.push(`A newer version of this map exists: <a href="../${cur.latest}/">${esc(cur.latest)}</a>.`);
+        const word = versionCmp(cur.latest, meta.version) > 0 ? "A newer version of this map" : "The current version of this map";
+        parts.push(`${word}: <a href="../${cur.latest}/">${esc(cur.latest)}</a>.`);
       }
       if (cur.notice) parts.push(esc(cur.notice));
       if (cur.paper) parts.push(link(cur.paper, "The paper"));
@@ -185,10 +193,13 @@
     try {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), 8000);
-      const r = await fetch(OFM_STYLE, { signal: ctl.signal });
-      clearTimeout(timer);
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      const s = await r.json();
+      let s;
+      try {
+        const r = await fetch(OFM_STYLE, { signal: ctl.signal });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        s = await r.json();
+      } finally { clearTimeout(timer); }
+      if (!s || !Array.isArray(s.layers) || typeof s.sources !== "object") throw new Error("not a map style");
       return { style: s, baseLayers: s.layers.filter((l) => l.type !== "background").map((l) => l.id), ok: true };
     } catch (e) {
       console.warn("OpenFreeMap style not available:", e);
@@ -359,12 +370,12 @@
         const grad = RAMP.map(([s, c]) => `${c} ${s * 100}%`).join(", ");
         h += `<div><strong>${name} probability</strong></div>` +
           `<div class="ramp" style="background: linear-gradient(to right, ${grad})"><span class="tick" style="left: calc(${(tv * 100).toFixed(2)}% - 1px)" title="threshold"></span></div>` +
-          `<div class="scale"><span>0</span><span>threshold ${thr(tv)}</span><span>1</span></div>` +
+          `<div class="scale"><span>0</span><span>threshold ${thr(tv)} (rounded)</span><span>1</span></div>` +
           `<div class="item"><span class="dot" style="background:${NO_PRED}"></span>No prediction (no usable model-input image)<span class="n">${fmt(byDecision.x)}</span></div>` +
           `<p class="hint">${fmt(name === "Farm" ? byDecision.fp + byDecision.f : byDecision.fp + byDecision.p)} of the matching clusters reach ` +
           `the threshold (<code>${flag}</code> = true). ${esc(name === "Farm" ? CANDIDATE : TWO_TASKS)}</p>`;
       } else if (state.mode === "decision") {
-        h += `<div><strong>Model decision</strong> (Farm ≥ ${thr(t.farm)}, Poultry ≥ ${thr(t.poultry)})</div>`;
+        h += `<div><strong>Model decision</strong> (Farm ≥ ${thr(t.farm)}, Poultry ≥ ${thr(t.poultry)}; thresholds rounded to 6 decimals)</div>`;
         DECISION.forEach((c) => {
           h += `<div class="item"><span class="dot" style="background:${c.color}"></span>${c.label}<span class="n">${fmt(byDecision[c.key])}</span></div>`;
         });
@@ -582,7 +593,7 @@
       "<li>Click a cluster for all its values. The page address keeps the view, the filters and the selected cluster, so it can be shared. " +
       `To cite a cluster, use a link that starts with <code>…/${esc(meta.version)}/</code>, which always shows this release.</li></ul>`;
     h += "<h3>Citation and data</h3><ul>" + meta.citation.map((x) => `<li>${mdInline(x)}</li>`).join("") + "</ul>";
-    h += "<p>" + [L.dataset && `Dataset: ${link(L.dataset)}`, L.code && `Code: ${link(L.code)}`, L.paper && `Paper: ${link(L.paper)}`]
+    h += "<p>" + [L.dataset && `Dataset: ${link(L.dataset)}`, L.code && `Code: ${link(L.code)}`, L.map_code && `Code of this map: ${link(L.map_code)}`, L.paper && `Paper: ${link(L.paper)}`]
       .filter(Boolean).join(" · ") + "</p>";
     h += `<p class="hint">Release ${esc(meta.release.name)} (built ${esc(meta.release.built)}, code ${esc(meta.release.code_revision || "–")}); ` +
       `model run ${esc(meta.model.run || "")}. This map version ${esc(meta.version)} was built ${esc(meta.built)}. ` +
