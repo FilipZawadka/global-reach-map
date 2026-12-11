@@ -53,6 +53,7 @@ jobs:
     permissions:
       pages: write
       id-token: write
+      actions: read        # deploy-pages reads this run's artifact list
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
