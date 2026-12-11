@@ -1,10 +1,10 @@
 # Publishes site/ to GitHub Pages (https://global-reach.animalfarmingatlas.org).
-# The site is built locally with build/build_site.py and committed; this workflow checks and uploads it.
+# The site is built locally with build/build_site.py and committed. Pages serves the current version
+# and redirects for retired versions.
 #
 # Frozen versions: a version folder site/vX.Y/ is tagged `site-vX.Y` BEFORE it is deployed, and a failed
-# tag push stops the deployment, so no version goes live untagged. Every run requires each tagged folder
-# to be the same git tree as at its tag, so a published version cannot change, even after a failed run
-# or a force push. A repository ruleset protects the site-v* tags from being moved or deleted.
+# tag push stops the deployment. Every retained tagged folder must match the git tree at its tag.
+# A repository ruleset protects the site-v* tags from being moved or deleted.
 #
 # Actions are pinned to commits (the tag each commit had on 2026-12-11 is noted).
 name: Pages
@@ -48,7 +48,7 @@ jobs:
           if [ -z "$approvals" ]; then approvals='{}'; fi
           python3 build/check_site.py site --repo --approved "$approvals"
 
-      - name: Published versions are unchanged
+      - name: Retained published versions are unchanged
         shell: bash
         run: |
           set -euo pipefail
@@ -57,7 +57,8 @@ jobs:
             v="${tag#site-}"
             want=$(git rev-parse --verify "${tag}^{commit}:site/${v}")
             if ! have=$(git rev-parse --verify "HEAD:site/${v}" 2>/dev/null); then
-              echo "::error::published version ${v} was removed"; exit 1
+              echo "${v}: retired (${want})"
+              continue
             fi
             if [ "$want" != "$have" ]; then
               echo "::error::published version ${v} differs from its tag ${tag}"; exit 1
@@ -75,19 +76,16 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
-      - name: Tag versions about to be published
+      - name: Tag the current version
         shell: bash
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          for dir in site/v*/; do
-            v="$(basename "$dir")"
-            if ! git rev-parse --verify --quiet "refs/tags/site-${v}" >/dev/null; then
-              git tag "site-${v}" "${GITHUB_SHA}"
-              git push origin "refs/tags/site-${v}"
-              echo "tagged site-${v} at ${GITHUB_SHA}"
-            fi
-          done
+          v=$(jq -er '.latest' site/current.json)
+          if ! git rev-parse --verify --quiet "refs/tags/site-${v}" >/dev/null; then
+            git tag "site-${v}" "${GITHUB_SHA}"
+            git push origin "refs/tags/site-${v}"
+            echo "tagged site-${v} at ${GITHUB_SHA}"
+          fi
 
   deploy:
     needs: tag
@@ -101,6 +99,9 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
       - name: Still the tip of main
         shell: bash
         run: |
@@ -110,8 +111,10 @@ jobs:
             echo "::error::main moved on to ${tip}; the run for that commit deploys it"; exit 1
           fi
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b   # v5
+      - name: Assemble the current site and redirects
+        run: python3 build/prepare_pages.py site "$RUNNER_TEMP/map-pages"
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b   # v4
         with:
-          path: site
+          path: ${{ runner.temp }}/map-pages
       - id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e   # v4

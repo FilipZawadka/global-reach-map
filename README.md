@@ -20,12 +20,10 @@ Map data contains only longitude, latitude and predicted type for qualifying poi
 
 ## Addresses stay the same
 
-- Each release has its own folder, `site/v1.0/`, `site/v1.1/`, … Once published, a folder is never
-  changed: the Pages workflow tags it `site-vX.Y` before deploying it, refuses any later push in which
-  the folder differs from its tag, and a repository ruleset keeps those tags from being moved or deleted.
-  A correction is a new version.
-- `site/index.html` forwards to the newest version and keeps the `#…` part of the link, so a link to
-  the root keeps working and a link to a version keeps showing that version.
+- Pages serves the version named in `site/current.json`. The homepage and retired version addresses
+  forward to the current map with the same camera hash and query string.
+- The workflow tags each new version `site-vX.Y` before deploying it. The tags retain complete
+  snapshots for reproducibility. A correction is a new version.
 - The address is a subdomain of `animalfarmingatlas.org`, not a `github.io` address, so the site can
   move to another host without the link changing.
 - Each version folder has a `SHA256SUMS` file. A copy of the version folder can go into the dataset's
@@ -38,7 +36,7 @@ PyArrow and Shapely.
 
 ```bash
 # the release folder as written by `python -m clusters.release build` in animal-farm-mapping
-python build/build_site.py --release ../release_v1.0 --version v1.0 --out site --latest
+python build/build_site.py --release ../release_v1.0 --version v1.4 --out site --latest
 python build/serve.py site          # preview on http://127.0.0.1:8791/
 ```
 
@@ -53,15 +51,15 @@ A release built under a test licence decision requires `--practice` for a local 
 repository. If the release owner explicitly clears the point-only subset for public display, use
 `--publish-point-subset CSV_SHA256` with the exact source CSV hash. The build records the limited
 publication scope and retains the source's test-licence flag. The same manifest approval applies.
-The synthetic hosting demo in `site/_test/` comes from `build/make_synthetic_release.py`.
+Use `build/make_synthetic_release.py` for local synthetic previews.
 
 Before pushing a production version, have the release owner approve the exact manifest.
 The repository variable `APPROVED_VERSIONS` is a JSON object mapping version names to
-the SHA-256 digests of their `SHA256SUMS` files. Keep previous entries so that archived
-versions can continue to deploy.
+the SHA-256 digests of their `SHA256SUMS` files. Keep previous entries as a record of what was approved.
 
 ```bash
-python3 build/approve.py site/v1.0 --existing '{}'
+approvals=$(gh variable get APPROVED_VERSIONS --repo FilipZawadka/global-reach-map)
+python3 build/approve.py site/v1.4 --existing "$approvals"
 ```
 
 Pass the current variable value as `--existing` when adding later versions. The script validates
@@ -73,8 +71,8 @@ approvals=$(gh variable get APPROVED_VERSIONS --repo FilipZawadka/global-reach-m
 python3 build/check_site.py site --repo --approved "$approvals"
 ```
 
-GitHub Actions uses the same approval check before tagging and deployment. The synthetic demo deploys with an empty approval list and opens directly from the homepage
-while the initial production release is pending.
+GitHub Actions uses the same approval check before tagging and deployment. `build/prepare_pages.py`
+copies the current version and creates redirects for the retired version addresses.
 
 The point map also works with a plain local HTTP server.
 
@@ -85,8 +83,9 @@ build/build_site.py               release folder -> site/<version>/
 build/make_synthetic_release.py   made-up release for testing the hosting
 build/serve.py                    local preview with HTTP Range support
 web/                              the viewer (index.html, app.js, style.css, vendor/)
-site/                             what GitHub Pages publishes
-.github/workflows/pages.yml       checks and publishes site/
+site/                             staged viewer and release metadata
+build/prepare_pages.py            current viewer and retired redirects -> Pages upload
+.github/workflows/pages.yml       checks and deploys the current site
 ```
 
 ## Basemap
