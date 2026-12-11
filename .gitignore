@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.DS_Store
+# practice builds and local releases never go into the repository
+/practice/
+/release/
+*.pmtiles
+!site/**/*.pmtiles
+clusters.csv
+clusters.parquet

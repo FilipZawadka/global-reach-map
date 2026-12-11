@@ -1,0 +1,264 @@
+{
+ "version": "v0.0",
+ "practice": true,
+ "synthetic": true,
+ "built": "2026-12-11T18:38:58Z",
+ "release": {
+  "name": "synthetic-test",
+  "built": "2026-12-11T18:31:09Z",
+  "code_revision": null,
+  "doi": null,
+  "licence": "synthetic",
+  "test_licence_decision": true,
+  "files": {
+   "clusters.csv": {
+    "sha256": "2e164ab20d163221913cac1af380952cbb033315c0d388f7544947d1ca7d6022",
+    "rows": 400
+   },
+   "clusters.parquet": {
+    "sha256": "249329962236fb3f4ff204b5cb583b0f77f03704ae690b26c1c563f1fc1f08bc",
+    "rows": 400
+   }
+  }
+ },
+ "thresholds": {
+  "farm": 0.216,
+  "poultry": 0.095
+ },
+ "model": {
+  "configuration": "synthetic",
+  "run": "synthetic"
+ },
+ "title": "Synthetic test release: not real data",
+ "short_title": "Synthetic test release",
+ "paper_title": "The global reach of industrial food animal production",
+ "citation": [
+  "Synthetic test data, no citation."
+ ],
+ "intro": "Every value in this release is made up, to test the map and its hosting. The rectangles lie in the open sea.",
+ "columns": [
+  {
+   "Column": "`cluster_id`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`country`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`SMOD_L2`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`standardized_label`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`visual_label`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`final_label`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`original_label_source`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`random_sample`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`split`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`country_status`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`notfarm_probability`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`poultry_probability`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`pigs_probability`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`cattle_probability`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`farm_probability`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`is_farm`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`is_poultry`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`longitude`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  },
+  {
+   "Column": "`latitude`",
+   "Type": "-",
+   "Description": "Synthetic test value."
+  }
+ ],
+ "sources": [
+  {
+   "Source": "Synthetic",
+   "Clusters": "89",
+   "Attribution": "None: made up."
+  }
+ ],
+ "labels": [
+  {
+   "Label": "`Farm: Poultry: Meat Chickens`",
+   "Meaning": "Synthetic."
+  },
+  {
+   "Label": "`Farm: Pigs`",
+   "Meaning": "Synthetic."
+  },
+  {
+   "Label": "`Farm: Cattle`",
+   "Meaning": "Synthetic."
+  },
+  {
+   "Label": "`Farm: Unknown`",
+   "Meaning": "Synthetic."
+  },
+  {
+   "Label": "`NotFarm`",
+   "Meaning": "Synthetic."
+  },
+  {
+   "Label": "`Ambiguous`",
+   "Meaning": "Synthetic."
+  }
+ ],
+ "label_groups": [
+  {
+   "code": 1,
+   "name": "Poultry farm"
+  },
+  {
+   "code": 2,
+   "name": "Pig farm"
+  },
+  {
+   "code": 3,
+   "name": "Cattle farm"
+  },
+  {
+   "code": 4,
+   "name": "Other, mixed or unknown farm"
+  },
+  {
+   "code": 5,
+   "name": "NotFarm"
+  },
+  {
+   "code": 6,
+   "name": "Ambiguous"
+  }
+ ],
+ "limitations": "- None of this is real.",
+ "splits_text": "",
+ "sources_text": "<!-- generated:sources -->\n| Source | Clusters | Attribution |\n|---|---|---|\n| Synthetic | 89 | None: made up. |\n<!-- /generated:sources -->",
+ "licence_line": "Licence: synthetic test data, no rights claimed.",
+ "attribution": "Nothing to attribute.",
+ "counts": {
+  "clusters": 400,
+  "countries": 1,
+  "with_prediction": 385,
+  "without_prediction": 15,
+  "is_farm": 360,
+  "is_poultry": 309,
+  "labelled": 89
+ },
+ "countries": [
+  {
+   "iso": "ZZZ",
+   "name": "Synthetic test area",
+   "clusters": 400,
+   "bbox": [
+    -2.0,
+    -2.5,
+    1.8,
+    1.3
+   ],
+   "extent": [
+    -2.0,
+    -2.5,
+    1.8,
+    1.3
+   ]
+  }
+ ],
+ "links": {
+  "code": "https://github.com/FilipZawadka/animal-farm-mapping",
+  "paper": null,
+  "dataset": null
+ },
+ "points_check": {
+  "rows": 400,
+  "probabilities_clipped_to_0_1": 0
+ },
+ "outlines": {
+  "build_seconds": 0.2,
+  "clusters_per_zoom": {
+   "10": 400,
+   "11": 400,
+   "12": 400,
+   "13": 400
+  },
+  "tippecanoe": "tippecanoe v2.79.0",
+  "command": "tippecanoe -o outlines.pmtiles --force --quiet -l clusters -n Synthetic test release: not real data -N Building outlines of the clusters -A Synthetic test data -Z 10 -z 13 --no-feature-limit --no-tile-size-limit --attribute-type=i:int --attribute-type=F:int --attribute-type=P:int --attribute-type=L:int --attribute-type=s:int --attribute-type=c:int -P outlines.geojsonl",
+  "minzoom": 10,
+  "maxzoom": 13
+ },
+ "data_files": {
+  "README.txt": {
+   "sha256": "ec0dd46a7c9a5b6618577c5182eb053fd2f09f96c8c081d455798ea6820fd55b",
+   "bytes": 628
+  },
+  "clusters.json": {
+   "sha256": "d36d75ad6f007522feb7f6b6bd78ca16dd38cce9ce6a423ee7a5c50466f58b00",
+   "bytes": 32999
+  },
+  "outlines.pmtiles": {
+   "sha256": "1223476f6489955b0d5e61cf9a8026a98aa36c1415541953104cb010c50e1f9b",
+   "bytes": 155960
+  }
+ }
+}

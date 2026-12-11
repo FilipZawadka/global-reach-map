@@ -1,0 +1,90 @@
+# Publishes site/ to GitHub Pages (https://global-reach.animalfarmingatlas.org).
+# The site is built locally with build/build_site.py and committed; this workflow checks and uploads it.
+#
+# Frozen versions: after a version folder site/vX.Y/ has been deployed, the workflow tags the commit
+# `site-vX.Y`. Every later deployment requires each tagged folder to be byte-for-byte the same git tree
+# as at its tag, so a published version cannot change, even after a failed run or a force push.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Site contents, checksums and data provenance
+        run: python3 build/check_site.py site --repo
+
+      - name: Published versions are unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tag in $(git tag --list 'site-v*'); do
+            v="${tag#site-}"
+            want=$(git rev-parse --verify "${tag}^{commit}:site/${v}")
+            if ! have=$(git rev-parse --verify "HEAD:site/${v}" 2>/dev/null); then
+              echo "::error::published version ${v} was removed"; exit 1
+            fi
+            if [ "$want" != "$have" ]; then
+              echo "::error::published version ${v} differs from its tag ${tag}"; exit 1
+            fi
+            echo "${v}: unchanged (${have})"
+          done
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  tag:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Tag newly published versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for dir in site/v*/; do
+            v="$(basename "$dir")"
+            if ! git rev-parse --verify --quiet "refs/tags/site-${v}" >/dev/null; then
+              git tag "site-${v}" "${GITHUB_SHA}"
+              git push origin "refs/tags/site-${v}"
+              echo "tagged site-${v} at ${GITHUB_SHA}"
+            fi
+          done

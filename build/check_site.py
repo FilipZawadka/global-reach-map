@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Check the site folder before it is published (run by the Pages workflow; standard library only).
+
+    python3 build/check_site.py site
+
+Fails when:
+- ``site/`` holds anything other than ``index.html``, ``current.json``, version folders ``vX.Y/`` and
+  ``_test/``;
+- (with ``--repo``) a map data file (``clusters.json``, ``*.pmtiles``) is tracked outside ``site/``;
+- ``_test/`` holds anything other than synthetic version folders;
+- a version folder lacks a required file or ``SHA256SUMS``, contains a symbolic link, has a file that
+  ``SHA256SUMS`` does not list (or the reverse), or a file whose checksum differs;
+- a published version (``site/vX.Y/``) was built from a practice, synthetic or test-licence release, or
+  a test folder holds data that is not synthetic.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+VERSION = re.compile(r"^v\d+(\.\d+)*$")
+REQUIRED = ("index.html", "app.js", "style.css", "meta.json", "SHA256SUMS", "data/clusters.json",
+            "data/outlines.pmtiles", "data/README.txt", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css",
+            "vendor/pmtiles.js")
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def inventory(folder: Path, errors: list[str]) -> set[str]:
+    files = set()
+    for root, dirs, names in os.walk(folder, followlinks=False):
+        for name in dirs + names:
+            p = Path(root) / name
+            if p.is_symlink():
+                errors.append(f"{p}: symbolic link")
+        for name in names:
+            p = Path(root) / name
+            if p.is_file() and not p.is_symlink():
+                files.add(p.relative_to(folder).as_posix())
+    return files
+
+
+def check_version(folder: Path, published: bool, errors: list[str]) -> None:
+    files = inventory(folder, errors)
+    for need in REQUIRED:
+        if need not in files:
+            errors.append(f"{folder}: {need} is missing")
+    if "SHA256SUMS" not in files:
+        return
+    listed = {}
+    for line in (folder / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+        m = re.fullmatch(r"([0-9a-f]{64})  (.+)", line)
+        if not m or m.group(2).startswith("/") or ".." in m.group(2).split("/"):
+            errors.append(f"{folder}/SHA256SUMS: bad line {line!r}")
+            continue
+        listed[m.group(2)] = m.group(1)
+    on_disk = files - {"SHA256SUMS"}
+    for extra in sorted(on_disk - set(listed)):
+        errors.append(f"{folder}/{extra}: not listed in SHA256SUMS")
+    for gone in sorted(set(listed) - on_disk):
+        errors.append(f"{folder}/{gone}: listed in SHA256SUMS but missing")
+    for rel in sorted(on_disk & set(listed)):
+        if sha256(folder / rel) != listed[rel]:
+            errors.append(f"{folder}/{rel}: checksum differs from SHA256SUMS")
+    if "meta.json" in files:
+        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        flags = (meta.get("practice"), meta.get("synthetic"), (meta.get("release") or {}).get("test_licence_decision"))
+        if published and flags != (False, False, False):
+            errors.append(f"{folder}: a published version must come from a final release "
+                          f"(practice, synthetic, test licence = {flags})")
+        if not published and meta.get("synthetic") is not True:
+            errors.append(f"{folder}: only synthetic test data may be in site/_test/")
+        if meta.get("version") != folder.name:
+            errors.append(f"{folder}: meta.json says version {meta.get('version')!r}")
+
+
+def main(site: Path, repo: Path | None = None) -> int:
+    errors: list[str] = []
+    if repo is not None:
+        import subprocess
+        tracked = subprocess.run(["git", "-C", str(repo), "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines()
+        for f in tracked:
+            if (f.endswith(".pmtiles") or f.endswith("clusters.json") or f.endswith("clusters.csv")
+                    or f.endswith("clusters.parquet")) and not f.startswith("site/"):
+                errors.append(f"{f}: map or release data outside site/")
+    if not site.is_dir():
+        print(f"{site} is not a folder", file=sys.stderr)
+        return 2
+    for entry in sorted(site.iterdir()):
+        if entry.is_symlink():
+            errors.append(f"{entry}: symbolic link")
+        elif entry.name in ("index.html", "current.json") and entry.is_file():
+            continue
+        elif entry.name == "_test" and entry.is_dir():
+            for sub in sorted(entry.iterdir()):
+                if sub.is_dir() and not sub.is_symlink() and VERSION.match(sub.name):
+                    check_version(sub, published=False, errors=errors)
+                else:
+                    errors.append(f"{sub}: not allowed in site/_test/")
+        elif entry.is_dir() and VERSION.match(entry.name):
+            check_version(entry, published=True, errors=errors)
+        else:
+            errors.append(f"{entry}: not allowed in site/")
+    if not (site / "index.html").is_file():
+        errors.append(f"{site}/index.html is missing")
+    for e in errors:
+        print(f"error: {e}", file=sys.stderr)
+    versions = sorted(p.name for p in site.iterdir() if p.is_dir() and VERSION.match(p.name))
+    tests = sorted(p.name for p in (site / "_test").iterdir()) if (site / "_test").is_dir() else []
+    print(f"{site}: {len(errors)} error(s); published versions {versions or 'none'}; test versions {tests or 'none'}")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    args = [a for a in sys.argv[1:] if a != "--repo"]
+    sys.exit(main(Path(args[0] if args else "site"), Path(".") if "--repo" in sys.argv else None))
