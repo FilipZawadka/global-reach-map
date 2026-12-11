@@ -46,6 +46,8 @@ async function main() {
           paint: {
             "circle-color": ["match", ["get", "type"], ...meta.types.flatMap(({key, color}) => [key, color]), "#666"],
             "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 1.5, 5, 2.5, 12, 4],
+            "circle-stroke-color": "#18232f",
+            "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 2, 0.25, 6, 0.4, 12, 0.8],
           },
         },
       ],

@@ -24,9 +24,9 @@ SITE = REPO / "site"
 SITE_TEST = SITE / "_test"
 POINT_FORMAT = "global-reach-farms/1"
 FARM_TYPES = (
-    ("poultry_probability", "poultry", "Poultry", "#0072B2"),
-    ("pigs_probability", "pigs", "Pigs", "#D55E00"),
-    ("cattle_probability", "cattle", "Cattle", "#009E73"),
+    ("poultry_probability", "poultry", "Poultry", "#43DAFF"),
+    ("pigs_probability", "pigs", "Pigs", "#FFBF39"),
+    ("cattle_probability", "cattle", "Cattle", "#FF73D0"),
 )
 
 class BuildError(RuntimeError):

@@ -1,7 +1,7 @@
 {
   "format": "global-reach-farms/1",
-  "version": "v1.4",
-  "built": "2026-12-11T23:55:22+00:00",
+  "version": "v1.5",
+  "built": "2026-12-11T23:59:07+00:00",
   "practice": false,
   "synthetic": false,
   "farm_threshold": 0.21608040201005024,
@@ -10,17 +10,17 @@
     {
       "key": "poultry",
       "label": "Poultry",
-      "color": "#0072B2"
+      "color": "#43DAFF"
     },
     {
       "key": "pigs",
       "label": "Pigs",
-      "color": "#D55E00"
+      "color": "#FFBF39"
     },
     {
       "key": "cattle",
       "label": "Cattle",
-      "color": "#009E73"
+      "color": "#FF73D0"
     }
   ],
   "release": {
