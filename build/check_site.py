@@ -12,8 +12,9 @@ Fails when:
 - ``current.json`` is not a JSON object naming an existing published version as ``latest``;
 - a version folder lacks a required file or ``SHA256SUMS``, contains a symbolic link, has a file that
   ``SHA256SUMS`` does not list (or the reverse), or a file whose checksum differs;
-- a published version (``site/vX.Y/``) was built from a practice, synthetic or test-licence release, or
-  a test folder holds data that is not synthetic.
+- a published version (``site/vX.Y/``) was built from a practice or synthetic release, or from a
+  test-licence release without an explicit point-only publication scope;
+- a test folder holds data that is not synthetic.
 """
 from __future__ import annotations
 
@@ -100,10 +101,13 @@ def check_version(folder: Path, published: bool, errors: list[str]) -> None:
         if sha256(folder / rel) != listed[rel]:
             errors.append(f"{folder}/{rel}: checksum differs from SHA256SUMS")
     if "meta.json" in files:
-        flags = (meta.get("practice"), meta.get("synthetic"), (meta.get("release") or {}).get("test_licence_decision"))
-        if published and not all(f is False for f in flags):
-            errors.append(f"{folder}: a published version must come from a final release "
-                          f"(practice, synthetic, test licence = {flags})")
+        release = meta.get("release") or {}
+        test = release.get("test_licence_decision")
+        point_subset = (simplified and test is True and release.get("publication_scope") == "farm-points"
+                        and re.fullmatch(r"[a-f0-9]{64}", release.get("csv_sha256") or ""))
+        if published and (meta.get("practice") is not False or meta.get("synthetic") is not False
+                          or (test is not False and not point_subset)):
+            errors.append(f"{folder}: a published version needs a final release or an approved point-only subset")
         if not published and meta.get("synthetic") is not True:
             errors.append(f"{folder}: only synthetic test data may be in site/_test/")
         if meta.get("version") != folder.name:

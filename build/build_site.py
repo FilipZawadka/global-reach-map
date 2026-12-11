@@ -183,6 +183,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--latest", action="store_true", help="forward the root to this version")
     ap.add_argument("--practice", action="store_true", help="allow a local build from a test release")
+    ap.add_argument("--publish-point-subset", metavar="CSV_SHA256",
+                    help="build the approved map-only subset from this exact test release CSV")
     ap.add_argument("--replace", action="store_true", help="replace a practice build or the synthetic demo")
     a = ap.parse_args(argv)
     if not re.fullmatch(r"v\d+(\.\d+)*", a.version):
@@ -191,11 +193,15 @@ def main(argv=None) -> int:
     record, readme = load_release(a.release)
     test = is_test_release(record)
     synthetic = is_synthetic(record)
-    if test and not a.practice:
-        raise BuildError("a test release needs --practice")
-    if not (synthetic or test) and not re.fullmatch(r"10\.\d{4,9}/\S+", record.get("doi") or ""):
+    publish_subset = a.publish_point_subset is not None
+    csv_digest = record["files"]["clusters.csv"]["sha256"]
+    if publish_subset and (not test or synthetic or a.practice or a.publish_point_subset != csv_digest):
+        raise BuildError("--publish-point-subset requires the matching CSV hash of a real test release, without --practice")
+    if test and not (a.practice or publish_subset):
+        raise BuildError("a test release needs --practice or an approved --publish-point-subset")
+    if (publish_subset or not (synthetic or test)) and not re.fullmatch(r"10\.\d{4,9}/\S+", record.get("doi") or ""):
         raise BuildError("a published version needs the release's DOI")
-    vdir = check_destination(a, record, test)
+    vdir = check_destination(a, record, test and not publish_subset)
     current = a.out / "current.json"
     cur = json.loads(current.read_text(encoding="utf-8")) if a.latest and current.exists() else {}
     if not isinstance(cur, dict):
@@ -206,14 +212,16 @@ def main(argv=None) -> int:
     built = datetime.now(timezone.utc).isoformat(timespec="seconds")
     meta = {
         "format": POINT_FORMAT, "version": a.version, "built": built,
-        "practice": a.practice or test, "synthetic": synthetic, "farm_threshold": threshold,
+        "practice": a.practice, "synthetic": synthetic, "farm_threshold": threshold,
         "count": len(data["points"]),
         "types": [{"key": key, "label": label, "color": color} for _, key, label, color in FARM_TYPES],
         "release": {
             "doi": record.get("doi"), "licence": record.get("licence"), "test_licence_decision": test,
-            "csv_sha256": record["files"]["clusters.csv"]["sha256"],
+            "csv_sha256": csv_digest,
         },
     }
+    if publish_subset:
+        meta["release"]["publication_scope"] = "farm-points"
     licence = generated_block(readme, "licence")
     attribution = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1 (\2)", licence).replace("**", "").replace("`", "")
     a.out.mkdir(parents=True, exist_ok=True)
@@ -232,11 +240,15 @@ def main(argv=None) -> int:
         (stage / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
         (stage / "data" / "clusters.json").write_text(json.dumps(data, separators=(",", ":"), allow_nan=False), encoding="utf-8")
         doi = record.get("doi")
+        dataset_reference = f"Dataset: https://doi.org/{doi}\n" if doi else ""
+        if publish_subset:
+            dataset_reference = f"Reserved dataset DOI: {doi}\n"
         (stage / "data" / "README.txt").write_text(
             f"{title}\nRelease {record['name']}\n"
             f"Farm candidates at the release's threshold ({threshold}). "
             "Each row holds longitude, latitude and the highest scoring farm class.\n"
-            + (f"Dataset: https://doi.org/{doi}\n" if doi else "")
+            + ("Publication approval covers this map subset of the review release.\n" if publish_subset else "")
+            + dataset_reference
             + f"\n{attribution}\n", encoding="utf-8")
         files = sorted(path for path in stage.rglob("*") if path.is_file())
         (stage / "SHA256SUMS").write_text(

@@ -1,6 +1,7 @@
 "use strict";
 
-const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
+const BASEMAP = "https://tiles.openfreemap.org/styles/liberty";
+const TERRAIN_TILES = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png";
 
 async function fetchJSON(url, signal) {
   const response = await fetch(url, { signal });
@@ -47,7 +48,17 @@ async function setBasemap(map) {
         { id: "background", type: "background", paint: { "background-color": "#e8eef2" } }
       ] }, fallback.signal);
     } finally { clearTimeout(fallbackTimer); }
+    return;
   } finally { clearTimeout(timer); }
+
+  map.addSource("terrain-elevation", {
+    type: "raster-dem", tiles: [TERRAIN_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 12,
+    attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles credits</a>',
+  });
+  map.addLayer({
+    id: "terrain-relief", type: "hillshade", source: "terrain-elevation", minzoom: 4,
+    paint: { "hillshade-exaggeration": 0.3 },
+  }, map.getLayer("water") ? "water" : map.getStyle().layers.find(layer => layer.type === "symbol")?.id);
 }
 
 async function main() {

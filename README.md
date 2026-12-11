@@ -49,10 +49,11 @@ The build:
 3. exports coordinates and type for the matching rows to `data/clusters.json`;
 4. copies the viewer and writes `meta.json`, data credits and `SHA256SUMS`.
 
-A release built under a test licence decision is refused, except with `--practice` for a local test
-build, which is never written into `site/`. The only test data in `site/` is `site/_test/`, made by
-`build/make_synthetic_release.py`: 400 made-up rectangles in the open sea, used to check the hosting
-before real data is published.
+A release built under a test licence decision requires `--practice` for a local build outside the
+repository. If the release owner explicitly clears the point-only subset for public display, use
+`--publish-point-subset CSV_SHA256` with the exact source CSV hash. The build records the limited
+publication scope and retains the source's test-licence flag. The same manifest approval applies.
+The synthetic hosting demo in `site/_test/` comes from `build/make_synthetic_release.py`.
 
 Before pushing a production version, have the release owner approve the exact manifest.
 The repository variable `APPROVED_VERSIONS` is a JSON object mapping version names to
@@ -90,8 +91,11 @@ site/                             what GitHub Pages publishes
 
 ## Basemap
 
-[OpenFreeMap](https://openfreemap.org) provides the street basemap (© OpenMapTiles, data
-© OpenStreetMap contributors). The browser can still render the points if the basemap is unavailable.
+[OpenFreeMap Liberty](https://openfreemap.org/quick_start/) provides roads, land cover and building
+footprints (© OpenMapTiles, data © OpenStreetMap contributors). Shaded relief uses
+[Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), with credits to
+[the elevation data providers](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+The browser can still render the points if the basemap is unavailable.
 
 ## Licences
 
