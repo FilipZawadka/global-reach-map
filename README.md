@@ -91,16 +91,9 @@ site/                             what GitHub Pages publishes
 
 ## Basemap
 
-[OpenFreeMap Liberty](https://openfreemap.org/quick_start/) provides roads, land cover and building
-footprints (© OpenMapTiles, data © OpenStreetMap contributors). Shaded relief uses
-[Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), with credits to
-[the elevation data providers](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
-The **Basemap** selector offers the [EOxCloudless Sentinel-2 mosaic from 2023](https://cloudless.eox.at/)
-and aerial imagery for Czechia, Poland, mainland France and the contiguous US. EOX licenses its mosaic
-for noncommercial use under [CC BY-NC-SA 4.0](https://cloudless.eox.at/license-non-commercial).
-**Compare imagery & pricing** contains sample locations and links to global provider previews and pricing.
-The URL preserves the selected basemap and camera. Terrain stays underneath the imagery where tiles are
-missing. The browser can still render the points if the basemaps are unavailable.
+The map uses the [2023 EOxCloudless Sentinel-2 mosaic](https://cloudless.eox.at/), licensed for
+noncommercial use under [CC BY-NC-SA 4.0](https://cloudless.eox.at/license-non-commercial).
+Points remain visible on a plain background wherever imagery tiles are unavailable.
 
 ## Licences
 

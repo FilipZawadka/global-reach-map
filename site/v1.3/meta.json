@@ -1,0 +1,33 @@
+{
+  "format": "global-reach-farms/1",
+  "version": "v1.3",
+  "built": "2026-12-11T23:37:11+00:00",
+  "practice": false,
+  "synthetic": false,
+  "farm_threshold": 0.21608040201005024,
+  "count": 112905,
+  "types": [
+    {
+      "key": "poultry",
+      "label": "Poultry",
+      "color": "#0072B2"
+    },
+    {
+      "key": "pigs",
+      "label": "Pigs",
+      "color": "#D55E00"
+    },
+    {
+      "key": "cattle",
+      "label": "Cattle",
+      "color": "#009E73"
+    }
+  ],
+  "release": {
+    "doi": "10.5281/zenodo.25074374",
+    "licence": "ODbL-1.0",
+    "test_licence_decision": true,
+    "csv_sha256": "e8d55134c1a4e930d9a284307ca5d0f323ed5c45907fae8ccdedef6c925b83c0",
+    "publication_scope": "farm-points"
+  }
+}
