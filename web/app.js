@@ -2,7 +2,36 @@
 
 const BASEMAP = "https://tiles.openfreemap.org/styles/liberty";
 const TERRAIN_TILES = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png";
-const SATELLITE_TILES = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg";
+const IMAGERY = {
+  satellite: {
+    tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg"],
+    maxzoom: 14,
+    attribution: 'EOxCloudless <a href="https://cloudless.eox.at">https://cloudless.eox.at</a> by EOX IT Services GmbH '
+      + '(Contains modified Copernicus Sentinel data 2023) · <a href="https://cloudless.eox.at/license-non-commercial">CC BY-NC-SA 4.0</a>',
+  },
+  czechia: {
+    tiles: ["https://ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO_WM/MapServer/tile/{z}/{y}/{x}"],
+    bounds: [12.08, 48.55, 18.87, 51.06], maxzoom: 19,
+    attribution: '<a href="https://geoportal.gov.cz/php/micka/record/basic/CZ-CUZK-WMTS-ORTOFOTO_900913?dlang=eng">© ČÚZK</a>',
+  },
+  poland: {
+    tiles: ["https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+      + "&LAYERS=Raster&STYLES=&SRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true"],
+    bounds: [14.10, 48.99, 24.16, 54.90], maxzoom: 19,
+    attribution: '<a href="https://www.geoportal.gov.pl/en/data/orthophotomap-orto/">Orthophotomap © GUGiK</a>',
+  },
+  france: {
+    tiles: ["https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&STYLE=normal&FORMAT=image/jpeg"
+      + "&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}"],
+    bounds: [-5.25, 41.25, 9.70, 51.15], maxzoom: 19,
+    attribution: '<a href="https://cartes.gouv.fr/aide/fr/partenaires/ign/generalites-ign/actualites/2026-09-mises-a-jour/">Orthophotography © IGN</a>',
+  },
+  usa: {
+    tiles: ["https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"],
+    bounds: [-125, 24, -66, 50], maxzoom: 16,
+    attribution: '<a href="https://apps.nationalmap.gov/services/">Imagery: USDA and USGS The National Map</a>',
+  },
+};
 
 async function fetchJSON(url, signal) {
   const response = await fetch(url, { signal });
@@ -62,28 +91,33 @@ async function setBasemap(map) {
   }, map.getLayer("water") ? "water" : map.getStyle().layers.find(layer => layer.type === "symbol")?.id);
 }
 
-function addSatellite(map) {
-  map.addSource("satellite", {
-    type: "raster", tiles: [SATELLITE_TILES], tileSize: 256, maxzoom: 14,
-    attribution: 'EOxCloudless <a href="https://cloudless.eox.at">https://cloudless.eox.at</a> by EOX IT Services GmbH '
-      + '(Contains modified Copernicus Sentinel data 2023) · <a href="https://cloudless.eox.at/license-non-commercial">CC BY-NC-SA 4.0</a>',
-  });
-  map.addLayer({ id: "satellite", type: "raster", source: "satellite", layout: { visibility: "none" } }, "farms");
+function addImageryOptions(map) {
+  const selector = document.querySelector("#basemap");
+  for (const [id, source] of Object.entries(IMAGERY)) {
+    map.addSource(id, { type: "raster", tileSize: 256, ...source });
+    map.addLayer({
+      id, type: "raster", source: id, minzoom: source.bounds ? 10 : 0, layout: { visibility: "none" },
+    }, "farms");
+  }
 
-  const button = document.querySelector("#satellite-toggle");
-  const show = (enabled) => {
-    map.setLayoutProperty("satellite", "visibility", enabled ? "visible" : "none");
-    button.setAttribute("aria-pressed", String(enabled));
+  const show = () => {
+    for (const id of Object.keys(IMAGERY)) {
+      map.setLayoutProperty(id, "visibility", id === selector.value ? "visible" : "none");
+    }
   };
-  show(new URL(location.href).searchParams.get("basemap") === "satellite");
-  button.addEventListener("click", () => {
-    const enabled = button.getAttribute("aria-pressed") === "false";
-    show(enabled);
+  const initial = new URL(location.href).searchParams.get("basemap");
+  selector.value = Object.hasOwn(IMAGERY, initial) ? initial : "terrain";
+  show();
+  selector.addEventListener("change", () => {
+    show();
     const url = new URL(location.href);
-    if (enabled) url.searchParams.set("basemap", "satellite");
-    else url.searchParams.delete("basemap");
+    if (selector.value === "terrain") url.searchParams.delete("basemap");
+    else url.searchParams.set("basemap", selector.value);
     history.replaceState(history.state, "", url);
   });
+
+  const comparison = document.querySelector("#imagery-options");
+  document.querySelector("#compare-imagery").addEventListener("click", () => comparison.showModal());
 }
 
 async function main() {
@@ -121,7 +155,7 @@ async function main() {
       "circle-stroke-color": "#fff", "circle-stroke-width": 0.4,
     },
   });
-  addSatellite(map);
+  addImageryOptions(map);
 
   for (const {label, color} of meta.types) {
     const row = document.createElement("li");
