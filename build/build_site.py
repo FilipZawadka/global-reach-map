@@ -579,10 +579,17 @@ def main(argv=None) -> int:
                 raise BuildError(f"{item} is a symbolic link")
             dst = stage / item.name
             shutil.copytree(item, dst) if item.is_dir() else shutil.copy2(item, dst)
+        page = stage / "index.html"
+        viewer_html = page.read_text(encoding="utf-8")
         if meta["practice"] or meta["synthetic"]:           # test pages stay out of search engines
-            page = stage / "index.html"
-            page.write_text(page.read_text(encoding="utf-8").replace(
-                '<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="robots" content="noindex">', 1), encoding="utf-8")
+            viewer_html = viewer_html.replace(
+                '<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="robots" content="noindex">', 1)
+        if meta["links"]["dataset"]:
+            doi_url = html.escape(meta["links"]["dataset"], quote=True)
+            viewer_html = viewer_html.replace('data-dataset-url=""', f'data-dataset-url="{doi_url}"', 1)
+            viewer_html = viewer_html.replace(
+                "<!-- dataset-link -->", f' <a href="{doi_url}">Open the dataset</a>.', 1)
+        page.write_text(viewer_html, encoding="utf-8")
         files = sorted(p for p in stage.rglob("*") if p.is_file() and p.name != "SHA256SUMS")
         (stage / "SHA256SUMS").write_text("".join(f"{sha256(p)}  {p.relative_to(stage).as_posix()}\n" for p in files))
         for p in [stage, *stage.rglob("*")]:

@@ -110,6 +110,7 @@
   }
 
   async function main() {
+    say("Loading the map data…");
     const meta = await getJSON("meta.json");
     META = meta;
     document.title = `${meta.short_title}: map ${meta.version}`;
@@ -189,43 +190,78 @@
 
   // -- map -------------------------------------------------------------------------------------------
 
-  async function loadBaseStyle() {
+  function withBackground(style) {
+    // A plain background first, then the satellite layer (hidden), then the vector base map.
+    return {
+      ...style,
+      sources: { ...style.sources,
+        eox: { type: "raster", tiles: [EOX_TILES], tileSize: 256, maxzoom: 15, attribution: EOX_ATTR } },
+      layers: [
+        { id: "bg", type: "background", paint: { "background-color": "#e9edf1" } },
+        { id: "eox", type: "raster", source: "eox", layout: { visibility: "none" } },
+        ...style.layers.filter((l) => l.type !== "background"),
+      ],
+    };
+  }
+
+  function setStyleAndWait(map, style, signal) {
+    const timeoutError = () => signal.reason || new Error("Background style loading timed out");
+    if (signal.aborted) return Promise.reject(timeoutError());
+    return new Promise((resolve, reject) => {
+      function finish(error) {
+        map.off("style.load", onLoad);
+        map.off("error", onError);
+        signal.removeEventListener("abort", onAbort);
+        if (error) reject(error);
+        else resolve();
+      }
+      const onLoad = () => finish();
+      const onError = (event) => finish(event.error);
+      const onAbort = () => finish(timeoutError());
+      map.on("style.load", onLoad);
+      map.on("error", onError);
+      signal.addEventListener("abort", onAbort);
+      try { map.setStyle(style, { diff: false }); }
+      catch (e) { finish(e); }
+    });
+  }
+
+  async function withStyleDeadline(load) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try { return await load(controller.signal); }
+    finally { clearTimeout(timer); }
+  }
+
+  async function loadBackground(map) {
     try {
-      const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 8000);
-      let s;
-      try {
-        const r = await fetch(OFM_STYLE, { signal: ctl.signal });
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        s = await r.json();
-      } finally { clearTimeout(timer); }
-      if (!s || !Array.isArray(s.layers) || typeof s.sources !== "object") throw new Error("not a map style");
-      return { style: s, baseLayers: s.layers.filter((l) => l.type !== "background").map((l) => l.id), ok: true };
+      return await withStyleDeadline(async (signal) => {
+        const response = await fetch(OFM_STYLE, { signal });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const base = await response.json();
+        if (!base || !Array.isArray(base.layers) || !base.sources ||
+            typeof base.sources !== "object" || Array.isArray(base.sources)) throw new Error("not a map style");
+        const style = withBackground(base);
+        await setStyleAndWait(map, style, signal);
+        return style.layers.slice(2).map((layer) => layer.id);
+      });
     } catch (e) {
       console.warn("OpenFreeMap style not available:", e);
-      return { style: { version: 8, sources: {}, layers: [] }, baseLayers: [], ok: false };
+      const notice = $("#basemap-msg");
+      notice.textContent = "The OpenFreeMap background could not be loaded. The clusters are shown without it.";
+      notice.hidden = false;
+      const fallback = withBackground({ version: 8, sources: {}, layers: [] });
+      await withStyleDeadline((signal) => setStyleAndWait(map, fallback, signal));
+      return [];
     }
   }
 
   async function makeMap(meta, data) {
-    const base = await loadBaseStyle();
-    const style = base.style;
-    // A plain background first, then the satellite layer (hidden), then the vector base map.
-    style.layers = style.layers.filter((l) => l.type !== "background");
-    style.layers.unshift({ id: "eox", type: "raster", source: "eox", layout: { visibility: "none" } });
-    style.layers.unshift({ id: "bg", type: "background", paint: { "background-color": "#e9edf1" } });
-    style.sources.eox = { type: "raster", tiles: [EOX_TILES], tileSize: 256, maxzoom: 15, attribution: EOX_ATTR };
-    if (!base.ok) {
-      $("#basemap-msg").textContent = "The OpenFreeMap background could not be loaded; the clusters are shown without it.";
-      setTimeout(() => say(""), 6000);
-      say("The background map could not be loaded; the clusters are shown without it.");
-    }
-
     const protocol = new pmtiles.Protocol();
     maplibregl.addProtocol("pmtiles", protocol.tile);
 
     const map = new maplibregl.Map({
-      container: "map", style, hash: "map", center: [10, 20], zoom: 1.6, maxZoom: 19,
+      container: "map", hash: "map", center: [10, 20], zoom: 1.6, maxZoom: 19,
       attributionControl: false, dragRotate: false, pitchWithRotate: false,
     });
     map.touchZoomRotate.disableRotation();
@@ -233,7 +269,7 @@
     map.addControl(new maplibregl.ScaleControl(), "bottom-left");
     // Never collapsed: the credits must stay legible next to the imagery.
     map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
-    await new Promise((res) => map.once("style.load", res));
+    const baseLayers = await loadBackground(map);
 
     const doi = safeUrl(meta.links.dataset || "");
     const licence = meta.release.licence === "ODbL-1.0" ? `<a href="${ODBL_URL}" target="_blank" rel="noopener">ODbL 1.0</a>` : esc(meta.release.licence || "");
@@ -262,7 +298,7 @@
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 6, 12, 10, 16, 13],
       "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#00e5ff", "circle-stroke-width": 3,
     } });
-    map._base = base;
+    map._baseLayers = baseLayers;
     return map;
   }
 
@@ -369,8 +405,9 @@
         const flag = state.mode === "farm" ? "is_farm" : "is_poultry";
         const grad = RAMP.map(([s, c]) => `${c} ${s * 100}%`).join(", ");
         h += `<div><strong>${name} probability</strong></div>` +
-          `<div class="ramp" style="background: linear-gradient(to right, ${grad})"><span class="tick" style="left: calc(${(tv * 100).toFixed(2)}% - 1px)" title="threshold"></span></div>` +
-          `<div class="scale"><span>0</span><span>threshold ${thr(tv)} (rounded)</span><span>1</span></div>` +
+          `<div class="ramp" style="background: linear-gradient(to right, ${grad})"><span class="tick" style="left: ${tv * 100}%" title="threshold"></span></div>` +
+          `<div class="scale"><span>0</span><span>1</span></div>` +
+          `<div class="threshold"><span>threshold ${thr(tv)} (rounded)</span></div>` +
           `<div class="item"><span class="dot" style="background:${NO_PRED}"></span>No prediction (no usable model-input image)<span class="n">${fmt(byDecision.x)}</span></div>` +
           `<p class="hint">${fmt(name === "Farm" ? byDecision.fp + byDecision.f : byDecision.fp + byDecision.p)} of the matching clusters reach ` +
           `the threshold (<code>${flag}</code> = true). ${esc(name === "Farm" ? CANDIDATE : TWO_TASKS)}</p>`;
@@ -388,8 +425,19 @@
         h += '<p class="hint">Unlabelled clusters are hidden in this view.</p>';
       }
       $("#legend").innerHTML = h;
+      positionThreshold();
       renderCount();
     }
+    function positionThreshold() {
+      const caption = $("#legend .threshold span");
+      if (!caption || !caption.offsetWidth) return;
+      const ramp = $("#legend .ramp").getBoundingClientRect();
+      const tick = $("#legend .tick").getBoundingClientRect();
+      const width = caption.getBoundingClientRect().width;
+      const left = tick.left + tick.width / 2 - ramp.left - width / 2;
+      caption.style.left = Math.max(0, Math.min(left, ramp.width - width)) + "px";
+    }
+    if (window.ResizeObserver) new ResizeObserver(positionThreshold).observe($("#legend"));
     function renderCount() {
       $("#count").textContent = `${fmt(totals.shown)} of ${fmt(data.n)} clusters match the filters (on and off screen).` +
         (map.getZoom() < meta.outlines.minzoom ? ` Zoom in to ${meta.outlines.minzoom} or more to see the building outlines.` : "");
@@ -480,6 +528,31 @@
         el.style.bottom = "";
       }
     }
+    function keepSelectionVisible(coords) {
+      const mapBounds = map.getContainer().getBoundingClientRect();
+      const panel = $("#panel").getBoundingClientRect();
+      const details = $("#details").getBoundingClientRect();
+      const margin = 16;
+      const [lon, lat] = coords;
+      const wrapped = lon + 360 * Math.round((map.getCenter().lng - lon) / 360);
+      const point = map.project([wrapped, lat]);
+      const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
+      let x = clamp(point.x, margin, mapBounds.width - margin);
+      let y = clamp(point.y, margin, mapBounds.height - margin);
+      if (isPhone()) {
+        const top = panel.bottom - mapBounds.top;
+        const bottom = details.top - mapBounds.top;
+        y = bottom - top < 2 * margin ? (top + bottom) / 2 : clamp(y, top + margin, bottom - margin);
+      } else {
+        if (y + mapBounds.top < panel.bottom + margin && x + mapBounds.left < panel.right + margin) {
+          x = panel.right - mapBounds.left + margin;
+        }
+        if (y + mapBounds.top < details.bottom + margin && x + mapBounds.left > details.left - margin) {
+          x = details.left - mapBounds.left - margin;
+        }
+      }
+      if (x !== point.x || y !== point.y) map.panBy([point.x - x, point.y - y], { duration: 0 });
+    }
     function select(i, fly) {
       state.sel = i;
       map.setFilter("pts-sel", ["==", ["id"], i]);
@@ -488,12 +561,15 @@
       if (i < 0) { $("#details").hidden = true; return; }
       if (isPhone() && !$("#panel").classList.contains("collapsed")) $("#panel-toggle").click();
       renderDetails(i);
+      const coords = data.geojson.features[i].geometry.coordinates;
       if (fly) {
-        const lon = data.x[i] / data.coordScale, lat = data.y[i] / data.coordScale;
         const r = $("#details").getBoundingClientRect();
-        const padding = isPhone() ? { top: 0, bottom: Math.max(0, window.innerHeight - r.top), left: 0, right: 0 }
-          : { top: 0, bottom: 0, left: 0, right: Math.max(0, window.innerWidth - r.left) };
-        map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 15), speed: 1.6, padding });
+        const panel = $("#panel").getBoundingClientRect();
+        const offset = isPhone() ? [0, (panel.bottom + r.top - window.innerHeight) / 2]
+          : [(panel.right + r.left - window.innerWidth) / 2, 0];
+        map.flyTo({ center: coords, zoom: Math.max(map.getZoom(), 15), speed: 1.6, offset });
+      } else {
+        keepSelectionVisible(coords);
       }
     }
     function findIndex(id) {
@@ -517,10 +593,15 @@
     map.on("mouseenter", "pts", () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", "pts", () => { map.getCanvas().style.cursor = ""; });
     map.on("zoomend", () => renderCount());
-    window.addEventListener("resize", () => { if (!$("#details").hidden) placeDetails(); });
+    function repositionDetails() {
+      if (state.sel < 0) return;
+      placeDetails();
+      if (!map.isMoving()) keepSelectionVisible(data.geojson.features[state.sel].geometry.coordinates);
+    }
+    window.addEventListener("resize", repositionDetails);
     // The credits fill in (and change with the background) after the map starts: keep the phone sheet above them.
     const ctrlBox = document.querySelector(".maplibregl-ctrl-bottom-right");
-    if (ctrlBox && window.ResizeObserver) new ResizeObserver(() => { if (!$("#details").hidden) placeDetails(); }).observe(ctrlBox);
+    if (ctrlBox && window.ResizeObserver) new ResizeObserver(repositionDetails).observe(ctrlBox);
 
     // -- controls --
     $("#mode").onchange = (e) => { state.mode = e.target.value; apply(); };
@@ -542,7 +623,7 @@
     document.querySelectorAll("#basemap input").forEach((el) => { el.onchange = () => { setBasemap(el.value); apply(); }; });
     function setBasemap(which) {
       state.basemap = which;
-      map._base.baseLayers.forEach((id) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", which === "map" ? "visible" : "none"));
+      map._baseLayers.forEach((id) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", which === "map" ? "visible" : "none"));
       map.setLayoutProperty("eox", "visibility", which === "eox" ? "visible" : "none");
       map.setPaintProperty("outline-line", "line-color", which === "eox" ? "#ffffff" : "#3a3a3a");
     }
@@ -618,7 +699,7 @@
 
   main().catch((e) => {
     console.error(e);
-    const ds = META && safeUrl(META.links.dataset || "");
+    const ds = safeUrl(statusEl.dataset.datasetUrl) || safeUrl(META?.links?.dataset);
     say("The map could not be loaded: " + esc(e.message) + (ds ? `. The dataset itself: ${link(ds)}` : ""), true);
   });
 })();

@@ -19,6 +19,7 @@
     <h1 id="title">Candidate industrial animal farms</h1>
     <p id="subtitle"></p>
     <p id="notice" class="note" hidden></p>
+    <p id="basemap-msg" class="note" role="status" hidden></p>
     <div class="row">
       <button id="about-open" type="button">About the map and data</button>
       <button id="panel-toggle" type="button" aria-expanded="true" aria-controls="controls">Hide controls</button>
@@ -64,7 +65,6 @@
       <label><input type="radio" name="basemap" value="eox"> Sentinel-2, 2023 (EOX cloudless)</label>
       <label><input type="radio" name="basemap" value="none"> None</label>
       <p class="hint">The satellite background is a 2023 mosaic, not the image the model saw.</p>
-      <p id="basemap-msg" class="hint"></p>
     </fieldset>
   </div>
 </aside>
@@ -81,7 +81,8 @@
   </div>
 </dialog>
 
-<div id="status" role="status">Loading the map data…</div>
+<div id="status" role="status" data-dataset-url="" hidden></div>
+<noscript><p id="no-script">The map requires JavaScript.<!-- dataset-link --></p></noscript>
 
 <script src="vendor/maplibre-gl.js"></script>
 <script src="vendor/pmtiles.js"></script>
