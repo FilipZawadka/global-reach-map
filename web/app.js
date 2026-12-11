@@ -2,6 +2,7 @@
 
 const BASEMAP = "https://tiles.openfreemap.org/styles/liberty";
 const TERRAIN_TILES = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png";
+const SATELLITE_TILES = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg";
 
 async function fetchJSON(url, signal) {
   const response = await fetch(url, { signal });
@@ -61,6 +62,30 @@ async function setBasemap(map) {
   }, map.getLayer("water") ? "water" : map.getStyle().layers.find(layer => layer.type === "symbol")?.id);
 }
 
+function addSatellite(map) {
+  map.addSource("satellite", {
+    type: "raster", tiles: [SATELLITE_TILES], tileSize: 256, maxzoom: 14,
+    attribution: 'EOxCloudless <a href="https://cloudless.eox.at">https://cloudless.eox.at</a> by EOX IT Services GmbH '
+      + '(Contains modified Copernicus Sentinel data 2023) · <a href="https://cloudless.eox.at/license-non-commercial">CC BY-NC-SA 4.0</a>',
+  });
+  map.addLayer({ id: "satellite", type: "raster", source: "satellite", layout: { visibility: "none" } }, "farms");
+
+  const button = document.querySelector("#satellite-toggle");
+  const show = (enabled) => {
+    map.setLayoutProperty("satellite", "visibility", enabled ? "visible" : "none");
+    button.setAttribute("aria-pressed", String(enabled));
+  };
+  show(new URL(location.href).searchParams.get("basemap") === "satellite");
+  button.addEventListener("click", () => {
+    const enabled = button.getAttribute("aria-pressed") === "false";
+    show(enabled);
+    const url = new URL(location.href);
+    if (enabled) url.searchParams.set("basemap", "satellite");
+    else url.searchParams.delete("basemap");
+    history.replaceState(history.state, "", url);
+  });
+}
+
 async function main() {
   const [meta, data] = await Promise.all([fetchJSON("meta.json"), fetchJSON("data/clusters.json")]);
   if (meta.format !== "global-reach-farms/1" || data.format !== meta.format || data.points.length !== meta.count) {
@@ -72,7 +97,8 @@ async function main() {
   const map = new maplibregl.Map({
     container: "map", hash: "map", renderWorldCopies: false,
     center: meta.synthetic ? [0, 0] : [10, 20], zoom: meta.synthetic ? 4 : 1.6,
-    dragRotate: false, pitchWithRotate: false, customAttribution: credits,
+    dragRotate: false, pitchWithRotate: false,
+    attributionControl: { compact: false, customAttribution: credits },
   });
   map.touchZoomRotate.disableRotation();
   await setBasemap(map);
@@ -95,6 +121,7 @@ async function main() {
       "circle-stroke-color": "#fff", "circle-stroke-width": 0.4,
     },
   });
+  addSatellite(map);
 
   for (const {label, color} of meta.types) {
     const row = document.createElement("li");

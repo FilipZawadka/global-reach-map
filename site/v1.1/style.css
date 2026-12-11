@@ -1,0 +1,26 @@
+html, body { height: 100%; margin: 0; }
+body { color: #17212b; font: 14px/1.45 system-ui, sans-serif; background: #e8eef2; }
+#map { position: absolute; inset: 0; }
+#legend, #status, .notice {
+  position: absolute;
+  z-index: 1;
+  background: #fff;
+  border: 1px solid #d6dee6;
+  border-radius: 6px;
+  padding: .5rem .75rem;
+  box-shadow: 0 1px 5px #17212b1f;
+}
+#legend { top: 12px; left: 12px; }
+#preview { margin: 0 0 .4rem; color: #495665; font-size: .75rem; }
+#types { display: grid; gap: .25rem; padding: 0; margin: 0; list-style: none; }
+#types li { display: flex; align-items: center; gap: .55rem; }
+.swatch { width: .7rem; height: .7rem; border-radius: 50%; }
+#satellite-toggle {
+  width: 100%; min-height: 36px; margin-top: .5rem; padding: 0 .45rem;
+  border: 1px solid #cad6df; border-radius: 4px; background: #f5f8fa;
+  color: inherit; font: inherit; font-size: .85rem; cursor: pointer;
+}
+#satellite-toggle:hover { border-color: #687b89; }
+#satellite-toggle[aria-pressed="true"] { background: #243d50; border-color: #243d50; color: #fff; }
+#satellite-toggle:focus-visible { outline: 2px solid #0072b2; outline-offset: 2px; }
+#status, .notice { margin: 0; left: 50%; top: 12px; transform: translateX(-50%); }
